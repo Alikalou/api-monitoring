@@ -1,0 +1,13 @@
+{
+  "name": "api-monitoring",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify-db": "node --env-file=.env src/verify-db.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}

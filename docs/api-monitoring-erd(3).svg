@@ -1,0 +1,228 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="820" viewBox="0 0 1560 820" role="img" aria-labelledby="title desc">
+<title id="title">API monitoring — entity relationship diagram</title><desc id="desc">Two PostgreSQL entities: endpoints and monitoring_executions. One endpoint has zero or many executions. Each execution belongs to exactly one endpoint. Endpoint configuration and operational state share one table, and failure codes are stored in arrays.</desc>
+<rect x="0" y="0" width="1560" height="820" rx="0" fill="#f8fafc" stroke="none"/>
+<text x="40" y="42" font-family="DejaVu Sans, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="start" fill="#172b4d">API Monitoring — Entity Relationship Diagram</text>
+<text x="40" y="67" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#536680">PostgreSQL  •  MVP data model</text>
+<rect x="40" y="94" width="675" height="584" rx="10" fill="#ffffff" stroke="#9cacc0"/>
+<rect x="40" y="94" width="675" height="50" rx="10" fill="#244d81" stroke="none"/>
+<rect x="40" y="132" width="675" height="12" rx="0" fill="#244d81" stroke="none"/>
+<text x="60" y="126" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#ffffff">endpoints</text>
+<rect x="41" y="144" width="673" height="30" rx="0" fill="#eaeff5" stroke="none"/>
+<text x="57" y="164" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#435773">KEY</text>
+<text x="106" y="164" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#435773">ATTRIBUTE</text>
+<text x="391" y="164" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#435773">DATA TYPE</text>
+<text x="550" y="164" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#435773">NULL</text>
+<text x="613" y="164" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#435773">DEFAULT</text>
+<rect x="41" y="174" width="673" height="28" rx="0" fill="#f1f5f9" stroke="none"/>
+<text x="57" y="193" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#435773">CONFIGURATION</text>
+<text x="57" y="221" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81">PK</text>
+<text x="106" y="221" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">id</text>
+<text x="391" y="221" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">BIGINT</text>
+<text x="550" y="221" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="613" y="221" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">—</text>
+<path d="M41 230H714V230" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<rect x="41" y="230" width="673" height="28" rx="0" fill="#f8fafc" stroke="none"/>
+<text x="57" y="249" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="249" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">name</text>
+<text x="391" y="249" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">VARCHAR</text>
+<text x="550" y="249" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="613" y="249" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">—</text>
+<path d="M41 258H714V258" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<text x="57" y="277" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="277" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">url</text>
+<text x="391" y="277" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">TEXT</text>
+<text x="550" y="277" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="613" y="277" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">—</text>
+<path d="M41 286H714V286" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<rect x="41" y="286" width="673" height="28" rx="0" fill="#f8fafc" stroke="none"/>
+<text x="57" y="305" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="305" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">http_method</text>
+<text x="391" y="305" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">VARCHAR</text>
+<text x="550" y="305" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="613" y="305" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">—</text>
+<path d="M41 314H714V314" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<text x="57" y="333" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="333" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">request_headers</text>
+<text x="391" y="333" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">JSONB</text>
+<text x="550" y="333" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="613" y="333" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">{}</text>
+<path d="M41 342H714V342" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<rect x="41" y="342" width="673" height="28" rx="0" fill="#f8fafc" stroke="none"/>
+<text x="57" y="361" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="361" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">request_body</text>
+<text x="391" y="361" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">TEXT</text>
+<text x="550" y="361" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">YES</text>
+<text x="613" y="361" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">NULL</text>
+<path d="M41 370H714V370" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<text x="57" y="389" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="389" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">enabled</text>
+<text x="391" y="389" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">BOOLEAN</text>
+<text x="550" y="389" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="613" y="389" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">true</text>
+<path d="M41 398H714V398" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<rect x="41" y="398" width="673" height="28" rx="0" fill="#f8fafc" stroke="none"/>
+<text x="57" y="417" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="417" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">interval_ms</text>
+<text x="391" y="417" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">INTEGER</text>
+<text x="550" y="417" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="613" y="417" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">—</text>
+<path d="M41 426H714V426" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<text x="57" y="445" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="445" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">timeout_ms</text>
+<text x="391" y="445" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">INTEGER</text>
+<text x="550" y="445" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="613" y="445" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">—</text>
+<path d="M41 454H714V454" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<rect x="41" y="454" width="673" height="28" rx="0" fill="#f8fafc" stroke="none"/>
+<text x="57" y="473" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="473" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">expected_status_code</text>
+<text x="391" y="473" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">INTEGER</text>
+<text x="550" y="473" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="613" y="473" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">—</text>
+<path d="M41 482H714V482" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<text x="57" y="501" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="501" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">latency_threshold_ms</text>
+<text x="391" y="501" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">INTEGER</text>
+<text x="550" y="501" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="613" y="501" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">—</text>
+<path d="M41 510H714V510" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<rect x="41" y="510" width="673" height="28" rx="0" fill="#f8fafc" stroke="none"/>
+<text x="57" y="529" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="529" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">expected_response_format</text>
+<text x="391" y="529" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">VARCHAR</text>
+<text x="550" y="529" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">YES</text>
+<text x="613" y="529" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">NULL</text>
+<path d="M41 538H714V538" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<rect x="41" y="538" width="673" height="28" rx="0" fill="#f1f5f9" stroke="none"/>
+<text x="57" y="557" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#435773">OPERATIONAL STATE</text>
+<text x="57" y="585" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="585" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">health_status</text>
+<text x="391" y="585" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">ENUM</text>
+<text x="550" y="585" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="613" y="585" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">UNKNOWN</text>
+<path d="M41 594H714V594" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<rect x="41" y="594" width="673" height="28" rx="0" fill="#f8fafc" stroke="none"/>
+<text x="57" y="613" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="613" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">active_failure_codes</text>
+<text x="391" y="613" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">VARCHAR[]</text>
+<text x="550" y="613" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="613" y="613" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">{}</text>
+<path d="M41 622H714V622" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<text x="57" y="641" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="641" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">last_completed_at</text>
+<text x="391" y="641" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">TIMESTAMPTZ</text>
+<text x="550" y="641" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">YES</text>
+<text x="613" y="641" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">NULL</text>
+<path d="M41 650H714V650" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<rect x="41" y="650" width="673" height="28" rx="0" fill="#f8fafc" stroke="none"/>
+<text x="57" y="669" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#244d81"></text>
+<text x="106" y="669" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">last_transition_at</text>
+<text x="391" y="669" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">TIMESTAMPTZ</text>
+<text x="550" y="669" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">YES</text>
+<text x="613" y="669" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">NULL</text>
+<rect x="40" y="94" width="675" height="584" rx="10" fill="none" stroke="#9cacc0"/>
+<rect x="845" y="94" width="675" height="416" rx="10" fill="#ffffff" stroke="#9cacc0"/>
+<rect x="845" y="94" width="675" height="50" rx="10" fill="#236753" stroke="none"/>
+<rect x="845" y="132" width="675" height="12" rx="0" fill="#236753" stroke="none"/>
+<text x="865" y="126" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#ffffff">monitoring_executions</text>
+<rect x="846" y="144" width="673" height="30" rx="0" fill="#eaeff5" stroke="none"/>
+<text x="862" y="164" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#435773">KEY</text>
+<text x="911" y="164" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#435773">ATTRIBUTE</text>
+<text x="1196" y="164" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#435773">DATA TYPE</text>
+<text x="1355" y="164" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#435773">NULL</text>
+<text x="1418" y="164" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#435773">DEFAULT</text>
+<rect x="846" y="174" width="673" height="28" rx="0" fill="#f1f5f9" stroke="none"/>
+<text x="862" y="193" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#435773">EXECUTION AND RESULTS</text>
+<text x="862" y="221" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#236753">PK</text>
+<text x="911" y="221" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">id</text>
+<text x="1196" y="221" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">BIGINT</text>
+<text x="1355" y="221" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="1418" y="221" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">—</text>
+<path d="M846 230H1519V230" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<rect x="846" y="230" width="673" height="28" rx="0" fill="#f8fafc" stroke="none"/>
+<text x="862" y="249" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#236753">FK</text>
+<text x="911" y="249" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">endpoint_id</text>
+<text x="1196" y="249" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">BIGINT</text>
+<text x="1355" y="249" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="1418" y="249" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">—</text>
+<path d="M846 258H1519V258" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<text x="862" y="277" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#236753"></text>
+<text x="911" y="277" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">started_at</text>
+<text x="1196" y="277" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">TIMESTAMPTZ</text>
+<text x="1355" y="277" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="1418" y="277" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">—</text>
+<path d="M846 286H1519V286" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<rect x="846" y="286" width="673" height="28" rx="0" fill="#f8fafc" stroke="none"/>
+<text x="862" y="305" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#236753"></text>
+<text x="911" y="305" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">finished_at</text>
+<text x="1196" y="305" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">TIMESTAMPTZ</text>
+<text x="1355" y="305" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">YES</text>
+<text x="1418" y="305" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">NULL</text>
+<path d="M846 314H1519V314" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<text x="862" y="333" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#236753"></text>
+<text x="911" y="333" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">execution_status</text>
+<text x="1196" y="333" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">ENUM</text>
+<text x="1355" y="333" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="1418" y="333" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">IN_PROGRESS</text>
+<path d="M846 342H1519V342" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<rect x="846" y="342" width="673" height="28" rx="0" fill="#f8fafc" stroke="none"/>
+<text x="862" y="361" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#236753"></text>
+<text x="911" y="361" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">response_status_code</text>
+<text x="1196" y="361" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">INTEGER</text>
+<text x="1355" y="361" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">YES</text>
+<text x="1418" y="361" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">NULL</text>
+<path d="M846 370H1519V370" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<text x="862" y="389" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#236753"></text>
+<text x="911" y="389" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">response_latency_ms</text>
+<text x="1196" y="389" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">INTEGER</text>
+<text x="1355" y="389" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">YES</text>
+<text x="1418" y="389" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">NULL</text>
+<path d="M846 398H1519V398" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<rect x="846" y="398" width="673" height="28" rx="0" fill="#f8fafc" stroke="none"/>
+<text x="862" y="417" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#236753"></text>
+<text x="911" y="417" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">failure_codes</text>
+<text x="1196" y="417" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">VARCHAR[]</text>
+<text x="1355" y="417" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">NO</text>
+<text x="1418" y="417" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">{}</text>
+<path d="M846 426H1519V426" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<text x="862" y="445" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#236753"></text>
+<text x="911" y="445" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">resulting_health_status</text>
+<text x="1196" y="445" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">ENUM</text>
+<text x="1355" y="445" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">YES</text>
+<text x="1418" y="445" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">NULL</text>
+<path d="M846 454H1519V454" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<rect x="846" y="454" width="673" height="28" rx="0" fill="#f8fafc" stroke="none"/>
+<text x="862" y="473" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#236753"></text>
+<text x="911" y="473" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">execution_error</text>
+<text x="1196" y="473" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">TEXT</text>
+<text x="1355" y="473" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">YES</text>
+<text x="1418" y="473" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">NULL</text>
+<path d="M846 482H1519V482" fill="none" stroke="#e7edf4" stroke-width="1"/>
+<text x="862" y="501" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#236753"></text>
+<text x="911" y="501" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">cancellation_requested_at</text>
+<text x="1196" y="501" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">TIMESTAMPTZ</text>
+<text x="1355" y="501" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#435773">YES</text>
+<text x="1418" y="501" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="400" text-anchor="start" fill="#435773">NULL</text>
+<rect x="845" y="94" width="675" height="416" rx="10" fill="none" stroke="#9cacc0"/>
+<path d="M715 300H845V300" fill="none" stroke="#425570" stroke-width="2"/>
+<path d="M728 289H728V311" fill="none" stroke="#425570" stroke-width="2"/>
+<path d="M739 289H739V311" fill="none" stroke="#425570" stroke-width="2"/>
+<circle cx="814" cy="300" r="6" fill="#f8fafc" stroke="#425570" stroke-width="2"/>
+<path d="M828 300L845 288M828 300L845 312" fill="none" stroke="#425570" stroke-width="2"/>
+<text x="727" y="279" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#425570">1</text>
+<text x="838" y="279" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="end" fill="#425570">0..*</text>
+<text x="780" y="328" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="middle" fill="#536680">has</text>
+<text x="845" y="546" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#435773">ENUM DOMAINS</text>
+<text x="845" y="574" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#172b4d">Health status</text>
+<text x="845" y="596" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">UNKNOWN  ·  HEALTHY  ·  UNHEALTHY</text>
+<text x="845" y="624" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#172b4d">Execution status</text>
+<text x="845" y="646" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" text-anchor="start" fill="#435773">IN_PROGRESS  ·  COMPLETED  ·  FAILED  ·  CANCELLED</text>
+<text x="845" y="674" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#172b4d">Failure code arrays</text>
+<text x="845" y="696" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#435773">AF-01 through AF-07 (predefined classification)</text>
+<path d="M40 716H1520V716" fill="none" stroke="#c4cfdd" stroke-width="1"/>
+<text x="40" y="745" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#435773">RELATIONSHIP</text>
+<text x="40" y="768" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">Each execution belongs to one endpoint; an endpoint can have zero or many executions.</text>
+<text x="845" y="745" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#435773">PERSISTENCE RULE</text>
+<text x="845" y="768" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#172b4d">Completed result and endpoint state are updated atomically.</text>
+<text x="40" y="797" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start" fill="#536680">PK = primary key    FK = foreign key    NULL = permitted when YES    — = no default specified    {} = empty object or array</text>
+</svg>
