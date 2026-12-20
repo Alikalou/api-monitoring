@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "migrate": "node --env-file=.env src/migrate.js",
     "verify-db": "node --env-file=.env src/verify-db.js"
   },
   "license": "ISC",
