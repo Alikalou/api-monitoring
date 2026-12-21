@@ -69,7 +69,7 @@ export async function updateExecution(id, changes, client = pool) {
   const { rows } = await client.query(
     `UPDATE monitoring_executions
      SET ${assignments.join(', ')}
-     WHERE id = $1 AND execution_stauts = 'IN_PROGRESS'
+     WHERE id = $1 AND execution_status = 'IN_PROGRESS'
      RETURNING *`,
     [id, ...values]
   );
