@@ -4,12 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "simulator": "node src/simulator/index.js",
+    "simulator:certs": "node scripts/generate-simulator-certs.js",
+    "test:simulator": "node --test test/simulator.test.js",
     "test": "node --env-file=.env scripts/run-integration-tests.js",
     "migrate": "node --env-file=.env src/migrate.js",
     "verify-db": "node --env-file=.env src/verify-db.js"
   },
   "license": "ISC",
   "dependencies": {
+    "express": "^5.3.0",
     "pg": "^8.23.1"
   }
 }
