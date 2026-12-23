@@ -7,12 +7,14 @@
     "simulator": "node src/simulator/index.js",
     "simulator:certs": "node scripts/generate-simulator-certs.js",
     "test:simulator": "node --test test/simulator.test.js",
+    "test:executor": "node scripts/run-executor-tests.js",
     "test": "node --env-file=.env scripts/run-integration-tests.js",
     "migrate": "node --env-file=.env src/migrate.js",
     "verify-db": "node --env-file=.env src/verify-db.js"
   },
   "license": "ISC",
   "dependencies": {
+    "axios": "^1.22.0",
     "express": "^5.3.0",
     "pg": "^8.23.1"
   }
