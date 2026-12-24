@@ -1,3 +1,4 @@
+import { transportFailureCodes } from './transport-errors.js';
 import axios from 'axios';
 import { validateHeaderName, validateHeaderValue } from 'node:http';
 import { Agent } from 'node:https';
@@ -8,43 +9,6 @@ const httpsAgent = new Agent({
   rejectUnauthorized: true,
   keepAlive: false
 });
-
-const transportErrorCodes = new Set([
-  // DNS, TCP and socket errors.
-  'ENOTFOUND',
-  'ECONNREFUSED',
-  'ECONNRESET',
-  'ECONNABORTED',
-  'ETIMEDOUT',
-  'EHOSTUNREACH',
-  'EHOSTDOWN',
-  'ENETUNREACH',
-  'ENETDOWN',
-  'ENETRESET',
-  'EPIPE',
-  'EADDRNOTAVAIL',
-  'EPROTO',
-  'ERR_NETWORK',
-
-  // TLS certificate errors.
-  'DEPTH_ZERO_SELF_SIGNED_CERT',
-  'SELF_SIGNED_CERT_IN_CHAIN',
-
-  // Interrupted or invalid response streams.
-  'ERR_STREAM_PREMATURE_CLOSE',
-  'Z_DATA_ERROR',
-  'Z_BUF_ERROR',
-  'Z_NEED_DICT'
-]);
-
-const transportErrorPatterns = [
-  /^EAI_\w+$/,
-  /^ERR_TLS_\w+$/,
-  /^ERR_SSL_\w+$/,
-  /^CERT_\w+$/,
-  /^UNABLE_TO_\w+$/,
-  /^HPE_\w+$/
-];
 
 class ResponseLimitError extends RangeError {}
 
@@ -127,15 +91,6 @@ function validateConfiguration(config, signal) {
   }
 
   return parsed;
-}
-
-function isTransportError(error) {
-  const code = error.code;
-
-  return typeof code === 'string' && (
-    transportErrorCodes.has(code) ||
-    transportErrorPatterns.some((pattern) => pattern.test(code))
-  );
 }
 
 function parameterValues(encoded) {
@@ -274,7 +229,7 @@ function transportDetails(error, config, url) {
       }
     }
 
-    if (isTransportError(current)) {
+    if (transportFailureCodes.has(current.code)) {
       transportErrors.push(current);
     }
   }

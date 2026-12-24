@@ -5,6 +5,8 @@ import { createServer } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { Readable } from 'node:stream';
 import axios from 'axios';
+import { classifyFailures } from '../src/monitoring/failure-classifier.js';
+import { transportFailureCodes } from '../src/monitoring/transport-errors.js';
 import { executeRequest } from '../src/monitoring/request-executor.js';
 import { startSimulator } from '../src/simulator/server.js';
 
@@ -634,6 +636,31 @@ describe('validation and error diagnostics', () => {
     }
     await assert.rejects(executeRequest(valid, {}), TypeError);
     assert.equal(request.mock.callCount(), 0);
+  });
+
+  test('observes every mapped transport code and passes it through classification', async (t) => {
+    const expectations = { expectedStatusCode: 200, latencyThresholdMs: 250 };
+    let code;
+    t.mock.method(axios, 'request', async () => { throw codedError(code, 'diagnostic'); });
+
+    for (const [errorCode, failureCode] of transportFailureCodes) {
+      code = errorCode;
+      const result = await executeRequest(valid);
+      assertObservation(result, 'TRANSPORT_ERROR');
+      assert.equal(result.errorCode, errorCode);
+      assert.equal(result.errorMessage, 'diagnostic');
+      assert.deepEqual(classifyFailures(result, expectations), { failureCodes: [failureCode] });
+    }
+  });
+
+  test('rejects unknown codes even when their prefixes or messages suggest transport errors', async (t) => {
+    let code;
+    t.mock.method(axios, 'request', async () => { throw codedError(code, 'ENOTFOUND'); });
+
+    for (code of ['EAI_UNKNOWN', 'ERR_TLS_UNKNOWN', 'ERR_SSL_UNKNOWN', 'CERT_UNKNOWN',
+      'UNABLE_TO_LOAD_CONFIG', 'HPE_UNKNOWN']) {
+      await assert.rejects(executeRequest(valid), /executor failed unexpectedly/);
+    }
   });
 
   test('prefers underlying transport errors in nested cyclic causes and aggregates', async (t) => {
