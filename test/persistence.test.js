@@ -1,12 +1,16 @@
 import { after, afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { executeCheck } from '../src/monitoring/check-coordinator.js';
 import { pool } from '../src/db.js';
 import {
   createEndpoint,
   getEndpoints,
   getEndpointById,
   getEnabledEndpoints,
-  updateEndpoint,
+  updateEndpointConfiguration,
+  updateEndpointOperationalState,
   deleteEndpoint
 } from '../src/repositories/endpoints.js';
 import {
@@ -92,7 +96,7 @@ test('endpoints: creation, defaults, retrieval and missing records', async () =>
   assert.deepEqual(await getEndpointById(endpoint.id), endpoint);
   assert.deepEqual(await getEndpoints(), [endpoint]);
   assert.equal(await getEndpointById('-1'), null);
-  assert.equal(await updateEndpoint('-1', { name: 'Missing' }), null);
+  assert.equal(await updateEndpointConfiguration('-1', { name: 'Missing' }), null);
   assert.equal(await deleteEndpoint('-1'), false);
 });
 
@@ -109,7 +113,7 @@ test('endpoints: partial updates, JSON headers and enabled filtering', async () 
   assert.deepEqual((await getEndpointById(first.id)).request_headers, headers);
   assert.deepEqual(await getEnabledEndpoints(), [first]);
 
-  const updated = await updateEndpoint(first.id, {
+  const updated = await updateEndpointConfiguration(first.id, {
     request_headers: { 'X-Updated': 'yes' },
     request_body: null,
     expected_response_format: null,
@@ -123,7 +127,7 @@ test('endpoints: partial updates, JSON headers and enabled filtering', async () 
   assert.deepEqual(await getEndpointById(first.id), updated);
   assert.deepEqual(await getEnabledEndpoints(), []);
 
-  const enabledSecond = await updateEndpoint(second.id, { enabled: true });
+  const enabledSecond = await updateEndpointConfiguration(second.id, { enabled: true });
   assert.deepEqual(await getEnabledEndpoints(), [enabledSecond]);
   assert.deepEqual((await getEndpoints()).map(({ id }) => id), [first.id, second.id]);
 });
@@ -138,7 +142,7 @@ test('endpoints: validation rejects empty, unsupported and undefined fields', as
   ];
 
   for (const changes of invalidChanges) {
-    await assert.rejects(updateEndpoint(endpoint.id, changes), TypeError);
+    await assert.rejects(updateEndpointConfiguration(endpoint.id, changes), TypeError);
   }
   await assert.rejects(createEndpoint({}), TypeError);
   await assert.rejects(createEndpoint(endpointConfig({ request_body: undefined })), TypeError);
@@ -162,10 +166,10 @@ test('endpoints: configuration constraints reject invalid database values', asyn
   ];
 
   for (const [changes, constraint] of invalid) {
-    await assert.rejects(updateEndpoint(endpoint.id, changes), { code: '23514', constraint });
+    await assert.rejects(updateEndpointConfiguration(endpoint.id, changes), { code: '23514', constraint });
   }
   await assert.rejects(createEndpoint({ name: 'Incomplete' }), { code: '23502' });
-  await assert.rejects(updateEndpoint(endpoint.id, { name: null }), { code: '23502' });
+  await assert.rejects(updateEndpointConfiguration(endpoint.id, { name: null }), { code: '23502' });
   assert.deepEqual(await getEndpointById(endpoint.id), endpoint);
 });
 
@@ -180,7 +184,7 @@ test('endpoints: configuration changes preserve operational health', async () =>
     [endpoint.id, time(2), time(1)]
   );
 
-  const updated = await updateEndpoint(endpoint.id, { enabled: false, name: 'Renamed' });
+  const updated = await updateEndpointConfiguration(endpoint.id, { enabled: false, name: 'Renamed' });
   assert.equal(updated.enabled, false);
   assert.equal(updated.name, 'Renamed');
   assert.equal(updated.health_status, 'UNHEALTHY');
@@ -195,7 +199,7 @@ test('endpoints: enabled deletion is rejected and disabled idle deletion succeed
     code: '23514', message: /must be disabled/
   });
   assert.ok(await getEndpointById(endpoint.id));
-  await updateEndpoint(endpoint.id, { enabled: false });
+  await updateEndpointConfiguration(endpoint.id, { enabled: false });
   assert.equal(await deleteEndpoint(endpoint.id), true);
   assert.equal(await getEndpointById(endpoint.id), null);
 });
@@ -399,7 +403,7 @@ test('integrity: active execution blocks deletion and eligible deletion cascades
   await updateExecution(history.id, healthyResult());
   const active = await startExecution(endpoint.id, time(2));
   const otherExecution = await startExecution(other.id);
-  await updateEndpoint(endpoint.id, { enabled: false });
+  await updateEndpointConfiguration(endpoint.id, { enabled: false });
 
   await assert.rejects(deleteEndpoint(endpoint.id), {
     code: '23514', message: /has an active execution/
@@ -453,4 +457,81 @@ test('transactions: execution update rolls back on the supplied client', async (
   }
   assert.deepEqual(await getExecutionById(execution.id), execution);
   assert.deepEqual(await getEndpointById(endpoint.id), endpoint);
+});
+
+// Use an actual HTTP endpoint and real PostgreSQL repositories for the
+// coordinator's end-to-end persistence behavior.
+async function coordinatorTestServer(t, handler) {
+  const server = createServer(handler);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  return 'http://127.0.0.1:' + server.address().port + '/health';
+}
+
+test('coordinator: persists unhealthy assessment and subsequent recovery', async (t) => {
+  let status = 503;
+  const url = await coordinatorTestServer(t, (req, res) => {
+    res.writeHead(status);
+    res.end('{}');
+  });
+  const endpoint = await createEndpoint(endpointConfig({
+    url, latency_threshold_ms: 1000, timeout_ms: 2000
+  }));
+  const unhealthy = await executeCheck(endpoint.id);
+  assert.equal(unhealthy.execution_status, 'COMPLETED');
+  assert.deepEqual(unhealthy.failure_codes, ['AF-05']);
+  let stored = await getEndpointById(endpoint.id);
+  assert.equal(stored.health_status, 'UNHEALTHY');
+  assert.deepEqual(stored.active_failure_codes, ['AF-05']);
+  assert.deepEqual(stored.last_completed_at, unhealthy.finished_at);
+
+  status = 200;
+  const recovered = await executeCheck(endpoint.id);
+  assert.equal(recovered.execution_status, 'COMPLETED');
+  assert.equal(recovered.resulting_health_status, 'HEALTHY');
+  stored = await getEndpointById(endpoint.id);
+  assert.equal(stored.health_status, 'HEALTHY');
+  assert.deepEqual(stored.active_failure_codes, []);
+  assert.deepEqual(stored.last_transition_at, recovered.finished_at);
+  assert.equal((await getExecutionsByEndpointId(endpoint.id)).length, 2);
+});
+
+test('coordinator: rolls back completed execution when endpoint update fails', async (t) => {
+  const url = await coordinatorTestServer(t, (req, res) => res.end('{}'));
+  const endpoint = await createEndpoint(endpointConfig({
+    url, latency_threshold_ms: 1000, timeout_ms: 2000
+  }));
+
+  // A valid but future transition timestamp causes the next same-health
+  // assessment to violate the endpoint timestamp constraint.
+  const future = new Date(Date.now() + 60_000);
+  const before = await updateEndpointOperationalState(endpoint.id, {
+    health_status: 'HEALTHY',
+    active_failure_codes: [],
+    last_completed_at: future,
+    last_transition_at: future
+  });
+
+  const result = await executeCheck(endpoint.id);
+  assert.equal(result.execution_status, 'FAILED');
+  assert.equal(result.resulting_health_status, null);
+  assert.deepEqual(result.failure_codes, []);
+  assert.deepEqual(await getEndpointById(endpoint.id), before);
+  assert.equal((await getExecutionById(result.id)).execution_status, 'FAILED');
+});
+
+test('coordinator: records cancellation without overwriting endpoint state', async () => {
+  const endpoint = await createEndpoint(endpointConfig());
+  const controller = new AbortController();
+  const result = await executeCheck(endpoint.id, controller.signal, {
+    onExecutionStarted: () => controller.abort()
+  });
+  assert.equal(result.execution_status, 'CANCELLED');
+  assert.equal(result.resulting_health_status, null);
+  assert.deepEqual(await getEndpointById(endpoint.id), endpoint);
+  assert.equal((await getExecutionById(result.id)).execution_status, 'CANCELLED');
 });

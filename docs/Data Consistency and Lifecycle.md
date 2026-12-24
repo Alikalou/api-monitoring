@@ -48,3 +48,10 @@ Enforce the following through database constraints and application validation:
 |`monitoring_executions(id)`|Primary key lookup|
 |`(endpoint_id, started_at)`|Historical result retrieval|
 |Partial unique index on `endpoint_id` where status is `IN_PROGRESS`|Prevention of overlapping execution records|
+## Known MVP limitation: temporary database unavailability
+
+If an internal execution failure or accepted cancellation cannot be recorded because persistence is unavailable, the Coordinator logs the failure and rejects its promise. The caller must release its runtime context. Startup reconciliation is responsible for resolving unfinished records; database recovery alone does not trigger reconciliation.
+
+The partial unique index on in-progress executions intentionally remains in place. Consequently, an orphaned `IN_PROGRESS` record can block subsequent checks for the same endpoint until the application restarts and reconciliation succeeds. Runtime recovery, persistence retries, and automatic application termination on database errors are deferred.
+
+A cancelled execution does not overwrite `cancellation_requested_at`: the management API owns the persisted cancellation request timestamp, while the runtime passes the AbortSignal to the Coordinator.

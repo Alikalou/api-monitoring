@@ -7,6 +7,7 @@
     "simulator": "node src/simulator/index.js",
     "simulator:certs": "node scripts/generate-simulator-certs.js",
     "test:simulator": "node --test test/simulator.test.js",
+    "test:coordinator": "node --test test/check-coordinator.test.js",
     "test:executor": "node scripts/run-executor-tests.js",
     "test": "node --env-file=.env scripts/run-integration-tests.js",
     "migrate": "node --env-file=.env src/migrate.js",
