@@ -95,16 +95,32 @@ export async function getEnabledEndpoints() {
   return rows;
 }
 
-export async function updateEndpoint(id, changes) {
-  const entries = configurationEntries(changes);
+export async function updateEndpointConfiguration(id, changes) {
+  return updateEndpointFields(id, configurationEntries(changes), pool);
+}
 
+export async function updateEndpointOperationalState(id, state, client = pool) {
+  const entries = [
+    ['health_status', state.health_status],
+    ['active_failure_codes', state.active_failure_codes],
+    ['last_completed_at', state.last_completed_at]
+  ];
+
+  if (Object.hasOwn(state, 'last_transition_at')) {
+    entries.push(['last_transition_at', state.last_transition_at]);
+  }
+
+  return updateEndpointFields(id, entries, client);
+}
+
+async function updateEndpointFields(id, entries, client) {
   const assignments = entries.map(
     ([field], index) => `${field} = $${index + 2}`
   );
 
   const values = entries.map(([, value]) => value);
 
-  const { rows } = await pool.query(
+  const { rows } = await client.query(
     `UPDATE endpoints
          SET ${assignments.join(', ')}
          WHERE id = $1
