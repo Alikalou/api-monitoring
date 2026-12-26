@@ -1,12 +1,15 @@
 import { after, afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import axios from 'axios';
+import { Readable } from 'node:stream';
+import { coordinateCheck } from '../src/monitoring/check-coordinator.js';
 import { pool } from '../src/db.js';
 import {
   createEndpoint,
   getEndpoints,
   getEndpointById,
   getEnabledEndpoints,
-  updateEndpoint,
+  updateEndpointConfiguration,
   deleteEndpoint
 } from '../src/repositories/endpoints.js';
 import {
@@ -92,7 +95,7 @@ test('endpoints: creation, defaults, retrieval and missing records', async () =>
   assert.deepEqual(await getEndpointById(endpoint.id), endpoint);
   assert.deepEqual(await getEndpoints(), [endpoint]);
   assert.equal(await getEndpointById('-1'), null);
-  assert.equal(await updateEndpoint('-1', { name: 'Missing' }), null);
+  assert.equal(await updateEndpointConfiguration('-1', { name: 'Missing' }), null);
   assert.equal(await deleteEndpoint('-1'), false);
 });
 
@@ -109,7 +112,7 @@ test('endpoints: partial updates, JSON headers and enabled filtering', async () 
   assert.deepEqual((await getEndpointById(first.id)).request_headers, headers);
   assert.deepEqual(await getEnabledEndpoints(), [first]);
 
-  const updated = await updateEndpoint(first.id, {
+  const updated = await updateEndpointConfiguration(first.id, {
     request_headers: { 'X-Updated': 'yes' },
     request_body: null,
     expected_response_format: null,
@@ -123,7 +126,7 @@ test('endpoints: partial updates, JSON headers and enabled filtering', async () 
   assert.deepEqual(await getEndpointById(first.id), updated);
   assert.deepEqual(await getEnabledEndpoints(), []);
 
-  const enabledSecond = await updateEndpoint(second.id, { enabled: true });
+  const enabledSecond = await updateEndpointConfiguration(second.id, { enabled: true });
   assert.deepEqual(await getEnabledEndpoints(), [enabledSecond]);
   assert.deepEqual((await getEndpoints()).map(({ id }) => id), [first.id, second.id]);
 });
@@ -138,7 +141,7 @@ test('endpoints: validation rejects empty, unsupported and undefined fields', as
   ];
 
   for (const changes of invalidChanges) {
-    await assert.rejects(updateEndpoint(endpoint.id, changes), TypeError);
+    await assert.rejects(updateEndpointConfiguration(endpoint.id, changes), TypeError);
   }
   await assert.rejects(createEndpoint({}), TypeError);
   await assert.rejects(createEndpoint(endpointConfig({ request_body: undefined })), TypeError);
@@ -162,10 +165,10 @@ test('endpoints: configuration constraints reject invalid database values', asyn
   ];
 
   for (const [changes, constraint] of invalid) {
-    await assert.rejects(updateEndpoint(endpoint.id, changes), { code: '23514', constraint });
+    await assert.rejects(updateEndpointConfiguration(endpoint.id, changes), { code: '23514', constraint });
   }
   await assert.rejects(createEndpoint({ name: 'Incomplete' }), { code: '23502' });
-  await assert.rejects(updateEndpoint(endpoint.id, { name: null }), { code: '23502' });
+  await assert.rejects(updateEndpointConfiguration(endpoint.id, { name: null }), { code: '23502' });
   assert.deepEqual(await getEndpointById(endpoint.id), endpoint);
 });
 
@@ -180,7 +183,7 @@ test('endpoints: configuration changes preserve operational health', async () =>
     [endpoint.id, time(2), time(1)]
   );
 
-  const updated = await updateEndpoint(endpoint.id, { enabled: false, name: 'Renamed' });
+  const updated = await updateEndpointConfiguration(endpoint.id, { enabled: false, name: 'Renamed' });
   assert.equal(updated.enabled, false);
   assert.equal(updated.name, 'Renamed');
   assert.equal(updated.health_status, 'UNHEALTHY');
@@ -195,7 +198,7 @@ test('endpoints: enabled deletion is rejected and disabled idle deletion succeed
     code: '23514', message: /must be disabled/
   });
   assert.ok(await getEndpointById(endpoint.id));
-  await updateEndpoint(endpoint.id, { enabled: false });
+  await updateEndpointConfiguration(endpoint.id, { enabled: false });
   assert.equal(await deleteEndpoint(endpoint.id), true);
   assert.equal(await getEndpointById(endpoint.id), null);
 });
@@ -399,7 +402,7 @@ test('integrity: active execution blocks deletion and eligible deletion cascades
   await updateExecution(history.id, healthyResult());
   const active = await startExecution(endpoint.id, time(2));
   const otherExecution = await startExecution(other.id);
-  await updateEndpoint(endpoint.id, { enabled: false });
+  await updateEndpointConfiguration(endpoint.id, { enabled: false });
 
   await assert.rejects(deleteEndpoint(endpoint.id), {
     code: '23514', message: /has an active execution/
@@ -453,4 +456,201 @@ test('transactions: execution update rolls back on the supplied client', async (
   }
   assert.deepEqual(await getExecutionById(execution.id), execution);
   assert.deepEqual(await getEndpointById(endpoint.id), endpoint);
+});
+
+function mockResponse(t, status = 200, body = '{}') {
+  return t.mock.method(axios, 'request', async () => ({
+    status,
+    headers: { toJSON: () => ({}) },
+    data: Readable.from([Buffer.from(body)])
+  }));
+}
+
+test('coordinator: publishes the active ID and completes using the initial snapshot', async (t) => {
+  const endpoint = await createEndpoint(endpointConfig({
+    http_method: 'POST',
+    request_headers: { 'X-Test': 'value' },
+    request_body: 'payload',
+    expected_response_format: 'json'
+  }));
+  let active;
+  const request = t.mock.method(axios, 'request', async () => {
+    assert.equal((await active).execution_status, 'IN_PROGRESS');
+    await updateEndpointConfiguration(endpoint.id, { expected_status_code: 201 });
+    return {
+      status: 200,
+      headers: { toJSON: () => ({}) },
+      data: Readable.from([Buffer.from('{}')])
+    };
+  });
+  const result = await coordinateCheck(endpoint.id, new AbortController().signal, (id) => {
+    active = getExecutionById(id);
+  });
+
+  assert.equal(result.id, (await active).id);
+  assert.equal(result.execution_status, 'COMPLETED');
+  assert.equal(result.resulting_health_status, 'HEALTHY');
+  assert.equal(result.response_status_code, 200);
+  assert.ok(Number.isInteger(result.response_latency_ms));
+  assert.deepEqual(result.failure_codes, []);
+  const [options] = request.mock.calls[0].arguments;
+  assert.equal(options.url, endpoint.url);
+  assert.equal(options.method, 'POST');
+  assert.deepEqual(options.headers, endpoint.request_headers);
+  assert.equal(options.data, 'payload');
+  assert.deepEqual(await getExecutionById(result.id), result);
+  const updated = await getEndpointById(endpoint.id);
+  assert.equal(updated.expected_status_code, 201);
+  assert.equal(updated.health_status, 'HEALTHY');
+  assert.deepEqual(updated.last_completed_at, result.finished_at);
+  assert.deepEqual(updated.last_transition_at, result.finished_at);
+});
+
+test('coordinator: records unhealthy assessments and immediate recovery', async (t) => {
+  const endpoint = await createEndpoint(endpointConfig({ expected_response_format: 'json' }));
+  const response = mockResponse(t, 503, 'invalid');
+  const signal = new AbortController().signal;
+  const failedCheck = await coordinateCheck(endpoint.id, signal);
+  assert.equal(failedCheck.execution_status, 'COMPLETED');
+  assert.equal(failedCheck.resulting_health_status, 'UNHEALTHY');
+  assert.deepEqual(failedCheck.failure_codes, ['AF-05', 'AF-07']);
+  const unhealthy = await getEndpointById(endpoint.id);
+  assert.equal(unhealthy.health_status, 'UNHEALTHY');
+  assert.deepEqual(unhealthy.active_failure_codes, failedCheck.failure_codes);
+
+  response.mock.mockImplementation(async () => {
+    throw Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' });
+  });
+  const transport = await coordinateCheck(endpoint.id, signal);
+  assert.equal(transport.execution_status, 'COMPLETED');
+  assert.equal(transport.response_status_code, null);
+  assert.deepEqual(transport.failure_codes, ['AF-02']);
+  const stillUnhealthy = await getEndpointById(endpoint.id);
+  assert.deepEqual(stillUnhealthy.active_failure_codes, ['AF-02']);
+  assert.deepEqual(stillUnhealthy.last_transition_at, unhealthy.last_transition_at);
+
+  response.mock.restore();
+  mockResponse(t);
+  const recovered = await coordinateCheck(endpoint.id, signal);
+  const healthy = await getEndpointById(endpoint.id);
+  assert.equal(recovered.execution_status, 'COMPLETED');
+  assert.equal(healthy.health_status, 'HEALTHY');
+  assert.deepEqual(healthy.active_failure_codes, []);
+  assert.deepEqual(healthy.last_transition_at, recovered.finished_at);
+});
+
+test('coordinator: skips disabled and missing endpoints', async (t) => {
+  const endpoint = await createEndpoint(endpointConfig({ enabled: false }));
+  const request = mockResponse(t);
+  const signal = new AbortController().signal;
+  assert.equal(await coordinateCheck(endpoint.id, signal), null);
+  assert.equal(await coordinateCheck('-1', signal), null);
+  assert.equal(request.mock.callCount(), 0);
+  assert.deepEqual(await getExecutionsByEndpointId(endpoint.id), []);
+});
+
+test('coordinator: an internal exception remains FAILED even with an aborted signal', async (t) => {
+  const endpoint = await createEndpoint(endpointConfig({ expected_response_format: 'xml' }));
+  mockResponse(t);
+  const invalid = await coordinateCheck(endpoint.id, new AbortController().signal);
+  assert.equal(invalid.execution_status, 'FAILED');
+  assert.equal(invalid.execution_error, 'Unsupported expected response format');
+
+  const controller = new AbortController();
+  const failed = await coordinateCheck(endpoint.id, controller.signal, () => {
+    controller.abort();
+    throw new Error('Runtime registration failed');
+  });
+  assert.equal(failed.execution_status, 'FAILED');
+  assert.equal(failed.execution_error, 'Runtime registration failed');
+  assert.deepEqual(await getEndpointById(endpoint.id), endpoint);
+});
+
+test('coordinator: cancellation and timeout follow the executor outcome', async (t) => {
+  const endpoint = await createEndpoint(endpointConfig());
+  const controller = new AbortController();
+  const started = Promise.withResolvers();
+  t.mock.method(axios, 'request', ({ signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('Request interrupted')), { once: true });
+    started.resolve();
+  }));
+
+  const pending = coordinateCheck(endpoint.id, controller.signal);
+  await started.promise;
+  controller.abort();
+  const cancelled = await pending;
+  assert.equal(cancelled.execution_status, 'CANCELLED');
+  assert.deepEqual(await getEndpointById(endpoint.id), endpoint);
+
+  await updateEndpointConfiguration(endpoint.id, { timeout_ms: 30 });
+  const timeout = await coordinateCheck(endpoint.id, new AbortController().signal);
+  assert.equal(timeout.execution_status, 'COMPLETED');
+  assert.equal(timeout.resulting_health_status, 'UNHEALTHY');
+  assert.deepEqual(timeout.failure_codes, ['AF-04']);
+  assert.equal(timeout.response_status_code, null);
+  assert.equal((await getEndpointById(endpoint.id)).health_status, 'UNHEALTHY');
+});
+
+test('coordinator: cancellation after finalization starts cannot interrupt the commit', async (t) => {
+  const endpoint = await createEndpoint(endpointConfig());
+  mockResponse(t);
+  const controller = new AbortController();
+  const connect = pool.connect.bind(pool);
+  t.mock.method(pool, 'connect', (...args) => {
+    if (args.length === 0) {
+      controller.abort();
+    }
+    return connect(...args);
+  });
+  const completed = await coordinateCheck(endpoint.id, controller.signal);
+  assert.equal(controller.signal.aborted, true);
+  assert.equal(completed.execution_status, 'COMPLETED');
+  assert.equal((await getEndpointById(endpoint.id)).health_status, 'HEALTHY');
+});
+
+test('coordinator: a failure after both writes rolls back the assessment before recording FAILED', async (t) => {
+  const endpoint = await createEndpoint(endpointConfig());
+  mockResponse(t);
+  const connect = pool.connect.bind(pool);
+  t.mock.method(pool, 'connect', async function (...args) {
+    if (args.length) {
+      return connect(...args);
+    }
+    const client = await connect();
+    const query = client.query.bind(client);
+    t.mock.method(client, 'query', (...params) => {
+      if (params[0] === 'COMMIT') {
+        throw new Error('Commit unavailable');
+      }
+      return query(...params);
+    });
+    return client;
+  });
+  const failed = await coordinateCheck(endpoint.id, new AbortController().signal);
+  assert.equal(failed.execution_status, 'FAILED');
+  assert.equal(failed.execution_error, 'Commit unavailable');
+  assert.equal(failed.resulting_health_status, null);
+  assert.equal(failed.response_status_code, null);
+  assert.deepEqual(await getEndpointById(endpoint.id), endpoint);
+});
+
+test('coordinator: failed terminal persistence logs both errors and rejects', async (t) => {
+  const endpoint = await createEndpoint(endpointConfig());
+  const original = new Error('Registration failed');
+  const persistence = new Error('Database unavailable');
+  const log = t.mock.method(console, 'error', () => {});
+  let id;
+  await assert.rejects(coordinateCheck(endpoint.id, new AbortController().signal, (executionId) => {
+    id = executionId;
+    t.mock.method(pool, 'query', async () => { throw persistence; });
+    throw original;
+  }), persistence);
+  assert.ok(log.mock.calls.some(({ arguments: args }) => args.includes(original)));
+  assert.ok(log.mock.calls.some(({ arguments: args }) => args.includes(persistence)));
+  pool.query.mock.restore();
+  assert.equal((await getExecutionById(id)).execution_status, 'IN_PROGRESS');
+  assert.deepEqual(await getEndpointById(endpoint.id), endpoint);
+  await assert.rejects(coordinateCheck(endpoint.id, new AbortController().signal), {
+    code: '23505', constraint: 'monitoring_executions_one_in_progress_idx'
+  });
 });
