@@ -9,6 +9,7 @@ import {
   getEndpoints,
   getEndpointById,
   getEnabledEndpoints,
+  getEnabledEndpointSchedules,
   updateEndpointConfiguration,
   deleteEndpoint
 } from '../src/repositories/endpoints.js';
@@ -129,6 +130,19 @@ test('endpoints: partial updates, JSON headers and enabled filtering', async () 
   const enabledSecond = await updateEndpointConfiguration(second.id, { enabled: true });
   assert.deepEqual(await getEnabledEndpoints(), [enabledSecond]);
   assert.deepEqual((await getEndpoints()).map(({ id }) => id), [first.id, second.id]);
+});
+
+test('endpoints: scheduler reads only enabled identities and intervals', async () => {
+  const first = await createEndpoint(endpointConfig({ interval_ms: 2000 }));
+  const second = await createEndpoint(endpointConfig({ enabled: false }));
+  assert.deepEqual(await getEnabledEndpointSchedules(), [
+    { id: first.id, interval_ms: 2000 }
+  ]);
+  await updateEndpointConfiguration(first.id, { enabled: false });
+  await updateEndpointConfiguration(second.id, { enabled: true, interval_ms: 3000 });
+  assert.deepEqual(await getEnabledEndpointSchedules(), [
+    { id: second.id, interval_ms: 3000 }
+  ]);
 });
 
 test('endpoints: validation rejects empty, unsupported and undefined fields', async () => {

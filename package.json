@@ -10,7 +10,9 @@
     "test:executor": "node scripts/run-executor-tests.js",
     "test": "node --env-file=.env scripts/run-integration-tests.js",
     "migrate": "node --env-file=.env src/migrate.js",
-    "verify-db": "node --env-file=.env src/verify-db.js"
+    "verify-db": "node --env-file=.env src/verify-db.js",
+    "engine": "node --env-file=.env src/monitoring/index.js",
+    "test:scheduler": "node --test test/scheduler.test.js"
   },
   "license": "ISC",
   "dependencies": {

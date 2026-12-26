@@ -139,3 +139,11 @@ export async function deleteEndpoint(id) {
 
   return rowCount === 1;
 }
+
+export async function getEnabledEndpointSchedules() {
+  const { rows } = await pool.query(
+    'SELECT id, interval_ms FROM endpoints WHERE enabled = TRUE ORDER BY id'
+  );
+
+  return rows;
+}
