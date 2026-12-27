@@ -3,13 +3,16 @@ import assert from 'node:assert/strict';
 import axios from 'axios';
 import { Readable } from 'node:stream';
 import { coordinateCheck } from '../src/monitoring/check-coordinator.js';
+import { Scheduler } from '../src/monitoring/scheduler.js';
 import { pool } from '../src/db.js';
 import {
   createEndpoint,
   getEndpoints,
   getEndpointById,
   getEnabledEndpoints,
+  getSchedulingConfigurations,
   updateEndpointConfiguration,
+  updateEndpointOperationalState,
   deleteEndpoint
 } from '../src/repositories/endpoints.js';
 import {
@@ -75,6 +78,53 @@ function healthyResult(finishedAt = time(1)) {
     response_latency_ms: 12
   };
 }
+
+test('scheduler: recovers interrupted executions before checking enabled endpoints', async (t) => {
+  const enabled = await createEndpoint(endpointConfig());
+  const disabled = await createEndpoint(endpointConfig({ enabled: false }));
+  const completed = await startExecution(enabled.id);
+  await updateExecution(completed.id, healthyResult());
+  await updateEndpointOperationalState(enabled.id, {
+    health_status: 'HEALTHY',
+    active_failure_codes: [],
+    last_completed_at: time(1),
+    last_transition_at: time(1)
+  });
+  const interrupted = await startExecution(enabled.id, time(2));
+  const draining = await startExecution(disabled.id);
+  await updateExecution(draining.id, { cancellation_requested_at: time(1) });
+  const before = await getEndpoints();
+  const checks = [];
+  const scheduler = new Scheduler({
+    async check(id) {
+      checks.push({ id, unresolved: await getInProgressExecutions() });
+    }
+  });
+  t.after(() => scheduler.stop());
+
+  await scheduler.start();
+  await scheduler.stop();
+  assert.deepEqual(checks, [{ id: enabled.id, unresolved: [] }]);
+  assert.deepEqual(await getEndpoints(), before);
+  for (const execution of [interrupted, draining]) {
+    const recovered = await getExecutionById(execution.id);
+    assert.equal(recovered.execution_status, 'FAILED');
+    assert.ok(recovered.execution_error);
+    assert.ok(recovered.finished_at >= recovered.started_at);
+  }
+  assert.equal((await getExecutionById(completed.id)).execution_status, 'COMPLETED');
+});
+
+test('scheduler: reads cancellation requests for active executions on disabled endpoints', async () => {
+  const endpoint = await createEndpoint(endpointConfig({ enabled: false }));
+  const execution = await startExecution(endpoint.id);
+  await updateExecution(execution.id, { cancellation_requested_at: time(1) });
+  const [config] = await getSchedulingConfigurations();
+  assert.equal(config.cancellation_execution_id, execution.id);
+  await updateExecution(execution.id, { execution_status: 'CANCELLED', finished_at: time(2) });
+  const [finished] = await getSchedulingConfigurations();
+  assert.equal(finished.cancellation_execution_id, null);
+});
 
 test('endpoints: creation, defaults, retrieval and missing records', async () => {
   const config = endpointConfig({ name: "Endpoint'; --" });

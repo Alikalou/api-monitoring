@@ -95,6 +95,19 @@ export async function getEnabledEndpoints() {
   return rows;
 }
 
+export async function getMonitoringConfigAndCancellationRequests() {
+  const { rows } = await pool.query(
+    `SELECT e.id, e.enabled, e.interval_ms, x.id AS cancellation_execution_id
+     FROM endpoints e
+     LEFT JOIN monitoring_executions x
+       ON x.endpoint_id = e.id
+      AND x.execution_status = 'IN_PROGRESS'
+      AND x.cancellation_requested_at IS NOT NULL`
+  );
+
+  return rows;
+}
+
 export async function updateEndpointConfiguration(id, changes) {
   return updateEndpointFields(id, configurationEntries(changes), pool);
 }

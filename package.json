@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "simulator": "node src/simulator/index.js",
+    "engine": "node --env-file=.env src/monitoring/index.js",
+    "test:scheduler": "node --test test/scheduler.test.js",
     "simulator:certs": "node scripts/generate-simulator-certs.js",
     "test:simulator": "node --test test/simulator.test.js",
     "test:executor": "node scripts/run-executor-tests.js",
