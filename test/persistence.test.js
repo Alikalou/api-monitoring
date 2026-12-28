@@ -1,5 +1,6 @@
 import { after, afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import axios from 'axios';
 import { Readable } from 'node:stream';
 import { coordinateCheck } from '../src/monitoring/check-coordinator.js';
@@ -10,7 +11,7 @@ import {
   getEndpoints,
   getEndpointById,
   getEnabledEndpoints,
-  getSchedulingConfigurations,
+  getMonitoringConfigAndCancellationRequests,
   updateEndpointConfiguration,
   updateEndpointOperationalState,
   deleteEndpoint
@@ -40,7 +41,7 @@ before(async () => {
 
 afterEach(async () => {
   if (verifiedDatabase) {
-    await pool.query('TRUNCATE monitoring_executions, endpoints RESTART IDENTITY');
+    await pool.query('TRUNCATE manual_execution_requests, monitoring_executions, endpoints RESTART IDENTITY');
   }
 });
 
@@ -119,11 +120,50 @@ test('scheduler: reads cancellation requests for active executions on disabled e
   const endpoint = await createEndpoint(endpointConfig({ enabled: false }));
   const execution = await startExecution(endpoint.id);
   await updateExecution(execution.id, { cancellation_requested_at: time(1) });
-  const [config] = await getSchedulingConfigurations();
+  const [config] = await getMonitoringConfigAndCancellationRequests();
   assert.equal(config.cancellation_execution_id, execution.id);
   await updateExecution(execution.id, { execution_status: 'CANCELLED', finished_at: time(2) });
-  const [finished] = await getSchedulingConfigurations();
+  const [finished] = await getMonitoringConfigAndCancellationRequests();
   assert.equal(finished.cancellation_execution_id, null);
+});
+
+test('migration: existing enabled and disabled endpoints remain unarchived', async () => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('CREATE SCHEMA upgrade_test');
+    await client.query('SET LOCAL search_path TO upgrade_test');
+    for (const name of ['001_initial.sql', '002_extend_failure_taxonomy.sql']) {
+      await client.query(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
+    }
+    await client.query(`
+      INSERT INTO endpoints (name, url, http_method, interval_ms, timeout_ms,
+        expected_status_code, latency_threshold_ms, enabled)
+      VALUES ('Enabled', 'https://example.test', 'GET', 1000, 500, 200, 250, true),
+             ('Disabled', 'https://example.test', 'GET', 1000, 500, 200, 250, false)
+    `);
+    const migration = new URL('../migrations/003_endpoint_archiving_and_manual_requests.sql', import.meta.url);
+    await client.query(await readFile(migration, 'utf8'));
+    const { rows } = await client.query('SELECT enabled, archived_at FROM endpoints ORDER BY id');
+    assert.deepEqual(rows, [
+      { enabled: true, archived_at: null },
+      { enabled: false, archived_at: null }
+    ]);
+  } finally {
+    await client.query('ROLLBACK');
+    client.release();
+  }
+});
+
+test('endpoints: archived endpoints must be disabled', async () => {
+  const endpoint = await createEndpoint(endpointConfig());
+  const violation = { code: '23514', constraint: 'endpoints_archived_enabled_check' };
+  await assert.rejects(
+    pool.query('UPDATE endpoints SET archived_at = now() WHERE id = $1', [endpoint.id]),
+    violation
+  );
+  await pool.query('UPDATE endpoints SET enabled = false, archived_at = now() WHERE id = $1', [endpoint.id]);
+  await assert.rejects(updateEndpointConfiguration(endpoint.id, { enabled: true }), violation);
 });
 
 test('endpoints: creation, defaults, retrieval and missing records', async () => {
@@ -135,6 +175,7 @@ test('endpoints: creation, defaults, retrieval and missing records', async () =>
     assert.equal(endpoint[field], value);
   }
   assert.equal(endpoint.enabled, true);
+  assert.equal(endpoint.archived_at, null);
   assert.deepEqual(endpoint.request_headers, {});
   assert.equal(endpoint.request_body, null);
   assert.equal(endpoint.expected_response_format, null);
@@ -467,6 +508,101 @@ test('integrity: active execution blocks deletion and eligible deletion cascades
   assert.deepEqual(await getExecutionById(otherExecution.id), otherExecution);
 });
 
+function insertManualRequest(endpointId, status, executionId = null, reason = null) {
+  return pool.query(`
+    INSERT INTO manual_execution_requests (endpoint_id, status, execution_id, rejection_reason)
+    VALUES ($1, $2, $3, $4) RETURNING *
+  `, [endpointId, status, executionId, reason]);
+}
+
+test('manual requests: pending defaults and uniqueness per endpoint', async () => {
+  const first = await createEndpoint(endpointConfig());
+  const second = await createEndpoint(endpointConfig());
+  const { rows: [request] } = await pool.query(
+    'INSERT INTO manual_execution_requests (endpoint_id) VALUES ($1) RETURNING *',
+    [first.id]
+  );
+  assert.equal(typeof request.id, 'string');
+  assert.ok(request.requested_at instanceof Date);
+  assert.equal(request.status, 'PENDING');
+  assert.equal(request.execution_id, null);
+  assert.equal(request.rejection_reason, null);
+  await assert.rejects(insertManualRequest(first.id, 'PENDING'), {
+    code: '23505', constraint: 'manual_execution_requests_one_pending_idx'
+  });
+  await insertManualRequest(second.id, 'PENDING');
+  await pool.query(`
+    UPDATE manual_execution_requests SET status = 'REJECTED', rejection_reason = 'ENDPOINT_DISABLED'
+    WHERE id = $1
+  `, [request.id]);
+  await insertManualRequest(first.id, 'PENDING');
+});
+
+test('manual requests: status and rejection reason are restricted', async () => {
+  const endpoint = await createEndpoint(endpointConfig());
+  await assert.rejects(insertManualRequest(endpoint.id, 'IN_PROGRESS'), { code: '22P02' });
+  await assert.rejects(insertManualRequest(endpoint.id, null), { code: '23502' });
+  await assert.rejects(
+    insertManualRequest(endpoint.id, 'REJECTED', null, 'UNKNOWN'),
+    { code: '22P02' }
+  );
+  for (const reason of ['ENDPOINT_DISABLED', 'ENDPOINT_ARCHIVED']) {
+    await insertManualRequest(endpoint.id, 'REJECTED', null, reason);
+  }
+});
+
+test('manual requests: status determines execution and rejection reason requirements', async () => {
+  const endpoint = await createEndpoint(endpointConfig());
+  const execution = await startExecution(endpoint.id);
+  const executionViolation = { code: '23514', constraint: 'manual_execution_requests_execution_check' };
+  const reasonViolation = { code: '23514', constraint: 'manual_execution_requests_rejection_reason_check' };
+  await assert.rejects(insertManualRequest(endpoint.id, 'ACCEPTED'), executionViolation);
+  await assert.rejects(insertManualRequest(endpoint.id, 'PENDING', execution.id), executionViolation);
+  await assert.rejects(
+    insertManualRequest(endpoint.id, 'REJECTED', execution.id, 'ENDPOINT_DISABLED'),
+    executionViolation
+  );
+  await assert.rejects(insertManualRequest(endpoint.id, 'REJECTED'), reasonViolation);
+  await assert.rejects(
+    insertManualRequest(endpoint.id, 'PENDING', null, 'ENDPOINT_DISABLED'),
+    reasonViolation
+  );
+  await assert.rejects(
+    insertManualRequest(endpoint.id, 'ACCEPTED', execution.id, 'ENDPOINT_ARCHIVED'),
+    reasonViolation
+  );
+});
+
+test('manual requests: endpoint and execution references must exist and match', async () => {
+  const first = await createEndpoint(endpointConfig());
+  const second = await createEndpoint(endpointConfig());
+  const execution = await startExecution(first.id);
+  await assert.rejects(insertManualRequest('-1', 'PENDING'), {
+    code: '23503', constraint: 'manual_execution_requests_endpoint_id_fkey'
+  });
+  const violation = { code: '23503', constraint: 'manual_execution_requests_execution_fkey' };
+  await assert.rejects(insertManualRequest(first.id, 'ACCEPTED', '-1'), violation);
+  await assert.rejects(insertManualRequest(second.id, 'ACCEPTED', execution.id), violation);
+  await insertManualRequest(first.id, 'ACCEPTED', execution.id);
+  await assert.rejects(insertManualRequest(first.id, 'ACCEPTED', execution.id), {
+    code: '23505', constraint: 'manual_execution_requests_execution_id_key'
+  });
+});
+
+test('manual requests: endpoint deletion cascades through requests and executions', async () => {
+  const endpoint = await createEndpoint(endpointConfig({ enabled: false }));
+  const execution = await startExecution(endpoint.id);
+  await updateExecution(execution.id, healthyResult());
+  await insertManualRequest(endpoint.id, 'ACCEPTED', execution.id);
+  await insertManualRequest(endpoint.id, 'PENDING');
+  await assert.rejects(pool.query('DELETE FROM monitoring_executions WHERE id = $1', [execution.id]), {
+    code: '23503', constraint: 'manual_execution_requests_execution_fkey'
+  });
+  assert.equal(await deleteEndpoint(endpoint.id), true);
+  const { rowCount } = await pool.query('SELECT id FROM manual_execution_requests');
+  assert.equal(rowCount, 0);
+});
+
 test('transactions: execution update commits on the supplied client', async () => {
   const endpoint = await createEndpoint(endpointConfig());
   const execution = await startExecution(endpoint.id);
@@ -688,7 +824,7 @@ test('coordinator: failed terminal persistence logs both errors and rejects', as
   const endpoint = await createEndpoint(endpointConfig());
   const original = new Error('Registration failed');
   const persistence = new Error('Database unavailable');
-  const log = t.mock.method(console, 'error', () => {});
+  const log = t.mock.method(console, 'error', () => { });
   let id;
   await assert.rejects(coordinateCheck(endpoint.id, new AbortController().signal, (executionId) => {
     id = executionId;
