@@ -53,14 +53,14 @@ function configurationEntries(config) {
   ]);
 }
 
-export async function createEndpoint(config) {
+export async function createEndpoint(config, client = pool) {
   const entries = configurationEntries(config);
 
   const columns = entries.map(([field]) => field);
   const values = entries.map(([, value]) => value);
   const placeholders = entries.map((_, index) => `$${index + 1}`);
 
-  const { rows } = await pool.query(
+  const { rows } = await client.query(
     `INSERT INTO endpoints (${columns.join(', ')})
          VALUES (${placeholders.join(', ')})
          RETURNING *`,
@@ -70,16 +70,32 @@ export async function createEndpoint(config) {
   return rows[0];
 }
 
-export async function getEndpoints() {
-  const { rows } = await pool.query(
-    'SELECT * FROM endpoints ORDER BY id'
-  );
+// Lifecycle states are mutually exclusive; the API may normalize its query parameters.
+export async function getEndpoints(options = {}, client = pool) {
+  if (options === null || typeof options !== 'object' || Array.isArray(options)
+      || Object.keys(options).some(key => key !== 'state')) {
+    throw new TypeError('Unsupported endpoint list options');
+  }
 
+  const { state } = options;
+  let where = '';
+  if (Object.hasOwn(options, 'state')) {
+    switch (state) {
+      case 'ENABLED': where = 'WHERE enabled = TRUE AND archived_at IS NULL'; break;
+      case 'DISABLED': where = 'WHERE enabled = FALSE AND archived_at IS NULL'; break;
+      case 'ARCHIVED': where = 'WHERE archived_at IS NOT NULL'; break;
+      default: throw new TypeError('Invalid endpoint lifecycle state');
+    }
+  }
+
+  const { rows } = await client.query(
+    `SELECT * FROM endpoints ${where} ORDER BY id`
+  );
   return rows;
 }
 
-export async function getEndpointById(id) {
-  const { rows } = await pool.query(
+export async function getEndpointById(id, client = pool) {
+  const { rows } = await client.query(
     'SELECT * FROM endpoints WHERE id = $1',
     [id]
   );
@@ -87,12 +103,39 @@ export async function getEndpointById(id) {
   return rows[0] ?? null;
 }
 
-export async function getEnabledEndpoints() {
-  const { rows } = await pool.query(
-    'SELECT * FROM endpoints WHERE enabled = TRUE ORDER BY id'
-  );
+export async function getEnabledEndpoints(client = pool) {
+  return getEndpoints({ state: 'ENABLED' }, client);
+}
 
-  return rows;
+// The caller must issue BEGIN on this dedicated checked-out client, then
+// COMMIT or ROLLBACK after all related decisions and writes.
+export async function lockEndpointById(id, client) {
+  if (!client || typeof client.query !== 'function' || typeof client.release !== 'function') {
+    throw new TypeError('Endpoint locking requires a dedicated transaction client');
+  }
+  const { rows } = await client.query(
+    'SELECT * FROM endpoints WHERE id = $1 FOR UPDATE', [id]
+  );
+  return rows[0] ?? null;
+}
+
+export async function archiveEndpoint(id, client = pool) {
+  const { rows } = await client.query(
+    `UPDATE endpoints
+     SET enabled = FALSE, archived_at = COALESCE(archived_at, now())
+     WHERE id = $1 RETURNING *`,
+    [id]
+  );
+  return rows[0] ?? null;
+}
+
+export async function restoreEndpoint(id, client = pool) {
+  const { rows } = await client.query(
+    `UPDATE endpoints SET enabled = FALSE, archived_at = NULL
+     WHERE id = $1 AND archived_at IS NOT NULL RETURNING *`,
+    [id]
+  );
+  return rows[0] ?? null;
 }
 
 export async function getMonitoringConfigAndCancellationRequests() {
@@ -108,8 +151,8 @@ export async function getMonitoringConfigAndCancellationRequests() {
   return rows;
 }
 
-export async function updateEndpointConfiguration(id, changes) {
-  return updateEndpointFields(id, configurationEntries(changes), pool);
+export async function updateEndpointConfiguration(id, changes, client = pool) {
+  return updateEndpointFields(id, configurationEntries(changes), client);
 }
 
 export async function updateEndpointOperationalState(id, state, client = pool) {

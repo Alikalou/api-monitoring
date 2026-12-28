@@ -11,6 +11,9 @@ import {
   getEndpoints,
   getEndpointById,
   getEnabledEndpoints,
+  archiveEndpoint,
+  restoreEndpoint,
+  lockEndpointById,
   getMonitoringConfigAndCancellationRequests,
   updateEndpointConfiguration,
   updateEndpointOperationalState,
@@ -21,8 +24,18 @@ import {
   updateExecution,
   getExecutionById,
   getExecutionsByEndpointId,
+  getExecutions,
+  getActiveExecutionByEndpointId,
   getInProgressExecutions
 } from '../src/repositories/executions.js';
+import {
+  createManualExecutionRequest,
+  getManualExecutionRequestById,
+  getPendingManualExecutionRequestByEndpointId,
+  getPendingManualExecutionRequests,
+  acceptManualExecutionRequest,
+  rejectManualExecutionRequest
+} from '../src/repositories/manual-execution-requests.js';
 
 const database = process.env.PGDATABASE;
 if (!/^api_monitoring_test_[a-f0-9]{32}$/.test(database ?? '')) {
@@ -839,4 +852,213 @@ test('coordinator: failed terminal persistence logs both errors and rejects', as
   await assert.rejects(coordinateCheck(endpoint.id, new AbortController().signal), {
     code: '23505', constraint: 'monitoring_executions_one_in_progress_idx'
   });
+});
+
+test('repository: endpoint lifecycle filtering, archive and restore preserve history', async () => {
+  const enabled = await createEndpoint(endpointConfig());
+  const disabled = await createEndpoint(endpointConfig({ enabled: false }));
+  const execution = await startExecution(enabled.id);
+  await updateExecution(execution.id, healthyResult());
+  await updateEndpointOperationalState(enabled.id, {
+    health_status: 'HEALTHY',
+    active_failure_codes: [],
+    last_completed_at: time(1),
+    last_transition_at: time(1)
+  });
+
+  const archived = await archiveEndpoint(enabled.id);
+  assert.equal(archived.enabled, false);
+  assert.ok(archived.archived_at instanceof Date);
+  assert.equal(archived.health_status, 'HEALTHY');
+  assert.deepEqual(archived.last_completed_at, time(1));
+  assert.deepEqual((await archiveEndpoint(enabled.id)).archived_at, archived.archived_at);
+  assert.equal((await archiveEndpoint(disabled.id)).enabled, false);
+
+  const ids = rows => rows.map(({ id }) => id);
+  assert.deepEqual(ids(await getEndpoints({ state: 'ARCHIVED' })), [enabled.id, disabled.id]);
+  assert.deepEqual(await getEndpoints({ state: 'ENABLED' }), []);
+  assert.deepEqual(await getEndpoints({ state: 'DISABLED' }), []);
+  assert.deepEqual(await getEnabledEndpoints(), []);
+  assert.equal((await getEndpoints()).length, 2);
+
+  const restored = await restoreEndpoint(enabled.id);
+  assert.equal(restored.enabled, false);
+  assert.equal(restored.archived_at, null);
+  assert.equal(restored.health_status, 'HEALTHY');
+  assert.deepEqual(ids(await getEndpoints({ state: 'DISABLED' })), [enabled.id]);
+  assert.equal((await getExecutionById(execution.id)).execution_status, 'COMPLETED');
+
+  await updateEndpointConfiguration(enabled.id, { enabled: true });
+  assert.deepEqual(ids(await getEndpoints({ state: 'ENABLED' })), [enabled.id]);
+  assert.equal(await restoreEndpoint(enabled.id), null);
+  assert.equal((await getEndpointById(enabled.id)).enabled, true);
+  assert.equal(await archiveEndpoint('-1'), null);
+  assert.equal(await restoreEndpoint('-1'), null);
+  await assert.rejects(getEndpoints({ state: 'INVALID' }), TypeError);
+});
+
+test('repository: endpoint lock belongs to supplied transaction and does not lock other endpoints', async () => {
+  const first = await createEndpoint(endpointConfig());
+  const second = await createEndpoint(endpointConfig());
+  await assert.rejects(lockEndpointById(first.id), TypeError);
+  await assert.rejects(lockEndpointById(first.id, pool), TypeError);
+
+  const a = await pool.connect();
+  const b = await pool.connect();
+  try {
+    await a.query('BEGIN');
+    await b.query('BEGIN');
+    assert.deepEqual(await lockEndpointById(first.id, a), first);
+    assert.deepEqual(await lockEndpointById(second.id, b), second);
+    await assert.rejects(b.query(
+      'SELECT * FROM endpoints WHERE id = $1 FOR UPDATE NOWAIT', [first.id]
+    ), { code: '55P03' });
+    await b.query('ROLLBACK');
+    await a.query('COMMIT');
+    await b.query('BEGIN');
+    assert.deepEqual(await lockEndpointById(first.id, b), first);
+  } finally {
+    try { await a.query('ROLLBACK'); } finally { a.release(); }
+    try { await b.query('ROLLBACK'); } finally { b.release(); }
+  }
+});
+
+test('repository: lifecycle operations participate in rollback', async () => {
+  const endpoint = await createEndpoint(endpointConfig());
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await lockEndpointById(endpoint.id, client);
+    await archiveEndpoint(endpoint.id, client);
+    assert.equal((await getEndpointById(endpoint.id, client)).enabled, false);
+    assert.deepEqual(await getEndpointById(endpoint.id), endpoint);
+    await restoreEndpoint(endpoint.id, client);
+    assert.equal((await getEndpointById(endpoint.id, client)).archived_at, null);
+  } finally {
+    try { await client.query('ROLLBACK'); } finally { client.release(); }
+  }
+  assert.deepEqual(await getEndpointById(endpoint.id), endpoint);
+});
+
+test('repository: execution collection combines endpoint, status, health and date filters', async () => {
+  const first = await createEndpoint(endpointConfig());
+  const second = await createEndpoint(endpointConfig());
+  const healthy = await startExecution(first.id, time(1));
+  await updateExecution(healthy.id, healthyResult(time(2)));
+  const unhealthy = await startExecution(first.id, time(3));
+  await updateExecution(unhealthy.id, {
+    execution_status: 'COMPLETED', finished_at: time(4),
+    resulting_health_status: 'UNHEALTHY', failure_codes: ['AF-05']
+  });
+  const active = await startExecution(second.id, time(4));
+  assert.equal((await getActiveExecutionByEndpointId(second.id)).id, active.id);
+  assert.equal(await getActiveExecutionByEndpointId(first.id), null);
+
+  const ids = page => page.executions.map(({ id }) => id);
+  assert.deepEqual(ids(await getExecutions()), [active.id, unhealthy.id, healthy.id]);
+  assert.deepEqual(ids(await getExecutions({ endpointId: first.id })), [unhealthy.id, healthy.id]);
+  assert.deepEqual(ids(await getExecutions({ status: 'IN_PROGRESS' })), [active.id]);
+  assert.deepEqual(ids(await getExecutions({
+    endpointId: first.id, status: 'COMPLETED', health: 'UNHEALTHY',
+    from: time(3), to: time(4)
+  })), [unhealthy.id]);
+  assert.deepEqual(ids(await getExecutions({ health: 'HEALTHY', from: time(2) })), []);
+  for (const options of [{ status: 'bad' }, { health: 'UNKNOWN' }, { limit: 0 }, { cursor: {} }]) {
+    await assert.rejects(getExecutions(options), TypeError);
+  }
+});
+
+test('repository: cursor pagination preserves exact timestamp and skips new leading records', async () => {
+  const endpoint = await createEndpoint(endpointConfig());
+  const completed = async (startedAt) => {
+    const execution = await startExecution(endpoint.id, startedAt);
+    await updateExecution(execution.id, healthyResult(time(10)));
+    return execution;
+  };
+  const older = await completed('2026-01-01T00:00:01.123455Z');
+  const tiedFirst = await completed('2026-01-01T00:00:01.123456Z');
+  const tiedSecond = await completed('2026-01-01T00:00:01.123456Z');
+  const newest = await completed('2026-01-01T00:00:01.123457Z');
+
+  const options = { endpointId: endpoint.id, limit: 2 };
+  const page1 = await getExecutions(options);
+  assert.deepEqual(page1.executions.map(({ id }) => id), [newest.id, tiedSecond.id]);
+  assert.deepEqual(page1.nextCursor, {
+    started_at: '2026-01-01T00:00:01.123456Z', id: tiedSecond.id
+  });
+
+  await completed('2026-01-01T00:00:01.123458Z');
+  const page2 = await getExecutions({ ...options, cursor: page1.nextCursor });
+  assert.deepEqual(page2.executions.map(({ id }) => id), [tiedFirst.id, older.id]);
+  assert.equal(page2.nextCursor, null);
+});
+
+test('repository: manual request discovery, acceptance and terminal transition guards', async () => {
+  const first = await createEndpoint(endpointConfig());
+  const second = await createEndpoint(endpointConfig());
+  const pending = await createManualExecutionRequest(first.id);
+  const other = await createManualExecutionRequest(second.id);
+  assert.equal(pending.status, 'PENDING');
+  assert.deepEqual(await getManualExecutionRequestById(pending.id), pending);
+  assert.deepEqual(await getPendingManualExecutionRequestByEndpointId(first.id), pending);
+  assert.deepEqual((await getPendingManualExecutionRequests()).map(({ id }) => id), [pending.id, other.id]);
+
+  const execution = await startExecution(first.id);
+  const accepted = await acceptManualExecutionRequest(pending.id, execution.id);
+  assert.equal(accepted.status, 'ACCEPTED');
+  assert.equal(accepted.execution_id, execution.id);
+  assert.equal(await acceptManualExecutionRequest(pending.id, execution.id), null);
+  assert.equal(await rejectManualExecutionRequest(pending.id, 'ENDPOINT_DISABLED'), null);
+  assert.equal(await getPendingManualExecutionRequestByEndpointId(first.id), null);
+  assert.deepEqual(await getPendingManualExecutionRequests(), [other]);
+
+  const rejected = await rejectManualExecutionRequest(other.id, 'ENDPOINT_ARCHIVED');
+  assert.equal(rejected.status, 'REJECTED');
+  assert.equal(rejected.rejection_reason, 'ENDPOINT_ARCHIVED');
+  assert.equal(await rejectManualExecutionRequest(other.id, 'ENDPOINT_DISABLED'), null);
+  assert.equal(await acceptManualExecutionRequest(other.id, execution.id), null);
+  assert.equal(await getManualExecutionRequestById('-1'), null);
+  assert.deepEqual(await getPendingManualExecutionRequests(), []);
+  await assert.rejects(rejectManualExecutionRequest(other.id, 'INVALID'), TypeError);
+});
+
+test('repository: manual request admission primitives use the same transaction and roll back', async () => {
+  const endpoint = await createEndpoint(endpointConfig());
+  const client = await pool.connect();
+  let request;
+  let execution;
+  try {
+    await client.query('BEGIN');
+    await lockEndpointById(endpoint.id, client);
+    request = await createManualExecutionRequest(endpoint.id, client);
+    assert.deepEqual(await getPendingManualExecutionRequestByEndpointId(endpoint.id, client), request);
+    assert.equal(await getManualExecutionRequestById(request.id), null);
+    execution = await createExecution({ endpoint_id: endpoint.id, started_at: time() }, client);
+    assert.deepEqual(await getActiveExecutionByEndpointId(endpoint.id, client), execution);
+    assert.equal(await getExecutionById(execution.id), null);
+    assert.equal((await acceptManualExecutionRequest(request.id, execution.id, client)).status, 'ACCEPTED');
+    assert.equal(await getPendingManualExecutionRequestByEndpointId(endpoint.id, client), null);
+  } finally {
+    try { await client.query('ROLLBACK'); } finally { client.release(); }
+  }
+  assert.equal(await getManualExecutionRequestById(request.id), null);
+  assert.equal(await getExecutionById(execution.id), null);
+});
+
+test('repository: manual rejection rolls back with endpoint archive', async () => {
+  const endpoint = await createEndpoint(endpointConfig());
+  const request = await createManualExecutionRequest(endpoint.id);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await lockEndpointById(endpoint.id, client);
+    await archiveEndpoint(endpoint.id, client);
+    const rejected = await rejectManualExecutionRequest(request.id, 'ENDPOINT_ARCHIVED', client);
+    assert.equal(rejected.status, 'REJECTED');
+    assert.equal((await getManualExecutionRequestById(request.id)).status, 'PENDING');
+  } finally {
+    try { await client.query('ROLLBACK'); } finally { client.release(); }
+  }
+  assert.deepEqual(await getEndpointById(endpoint.id), endpoint);
+  assert.deepEqual(await getManualExecutionRequestById(request.id), request);
 });
